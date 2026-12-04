@@ -20,7 +20,7 @@ from homeassistant.helpers.update_coordinator import (
 )
 
 from custom_components.ac_infinity.client import ACInfinityClient, ACInfinityClientInvalidAuth, \
-    ACInfinityClientCannotConnect, ACInfinityClientRequestFailed
+    ACInfinityClientCannotConnect, ACInfinityClientRequestFailed, API_CODE_WRITE_REJECTED
 from .const import (
     AI_CONTROLLER_TYPES,
     DOMAIN,
@@ -627,6 +627,91 @@ class ACInfinityService:
                 _LOGGER.error("Unable to %s: Unexpected error", operation_name, exc_info=ex)
                 raise
 
+    @staticmethod
+    def _is_write_rejection(ex: Exception) -> bool:
+        """True when the error is the cloud answering a write with code 100001"""
+        return isinstance(ex, ACInfinityClientRequestFailed) and str(ex.code) == str(API_CODE_WRITE_REJECTED)
+
+    def _describe_device(self, controller_id: str | int, device_port: int) -> str:
+        """a readable name for a port, as "controller / device (port N)", for log lines"""
+        controller_name = self.get_controller_property(controller_id, ControllerPropertyKey.DEVICE_NAME)
+        device_name = self.get_device_property(controller_id, device_port, DevicePropertyKey.NAME)
+        return f"{controller_name or controller_id} / {device_name or 'device'} (port {device_port})"
+
+    @staticmethod
+    def _value_applied(current: dict[str, Any], key: str, written: Any) -> bool:
+        """True when a freshly read device state holds the written value for a key.
+
+        A control key is at the top of the response and an advanced setting is under devSetting,
+        as get_device_control and get_device_setting read them, so both places are searched.
+        """
+        sources = (current, current.get(DeviceControlKey.DEV_SETTING))
+        for source in sources:
+            if isinstance(source, dict) and source.get(key) is not None:
+                read = source[key]
+                return read == written or str(read) == str(written)
+        return False
+
+    async def _controller_applied_rejected_write(
+        self,
+        controller_id: str | int,
+        device_port: int,
+        key_values: dict[str, int],
+    ) -> bool:
+        """After the cloud rejected a write with code 100001, read the port's state once, the same call
+        refresh_device_settings makes, and report whether the controller already holds every written value.
+
+        A read that fails, or that does not show every value, returns False and the caller keeps its
+        normal retries.
+        """
+        try:
+            current = await self.client.get_device_mode_settings(controller_id, device_port)
+        except Exception as ex:  # best effort: any failure falls back to the retries
+            _LOGGER.debug("Could not read back after a rejected write (100001): %s", ex)
+            return False
+
+        if not isinstance(current, dict) or not all(
+            self._value_applied(current, key, value) for key, value in key_values.items()
+        ):
+            _LOGGER.debug("Write rejected (100001) and the read-back does not show it; retrying")
+            return False
+
+        _LOGGER.warning(
+            "AC Infinity %s, setting %s: cloud rejected the write (100001) but the controller applied it",
+            self._describe_device(controller_id, device_port),
+            ", ".join(f"{key}={value}" for key, value in key_values.items()),
+        )
+        return True
+
+    async def _execute_write_with_retry(
+        self,
+        action: Callable[[], Awaitable[None]],
+        operation_name: str,
+        controller_id: str | int,
+        device_port: int,
+        key_values: dict[str, int],
+    ) -> None:
+        """Executes a write with the retry policy of _execute_with_retry, except that a write the cloud
+        rejected with code 100001 is read back once: when the controller already holds every written
+        value the write counts as done and is not retried.
+
+        Must be called with the update lock held, so the read-back is not interleaved with a poll.
+        """
+        rejection_checked = False
+
+        async def _attempt() -> None:
+            nonlocal rejection_checked
+            try:
+                await action()
+            except ACInfinityClientRequestFailed as ex:
+                if rejection_checked or not self._is_write_rejection(ex):
+                    raise
+                rejection_checked = True
+                if not await self._controller_applied_rejected_write(controller_id, device_port, key_values):
+                    raise
+
+        await self._execute_with_retry(_attempt, operation_name)
+
     async def refresh_controllers(self) -> None:
         """Refreshes controller/sensor/port properties from the AC Infinity API.
 
@@ -803,9 +888,12 @@ class ACInfinityService:
             key_values: a list of key/value pairs to update, as a tuple of (setting_key, new_value)
         """
         async with self._update_lock:
-            await self._execute_with_retry(
+            await self._execute_write_with_retry(
                 lambda: self.client.update_device_controls(controller_id, device_port, key_values),
                 "update device controls",
+                controller_id,
+                device_port,
+                key_values,
             )
             self.__cache_updated_values(self.data.device_controls, controller_id, device_port, key_values)
 
@@ -824,9 +912,12 @@ class ACInfinityService:
             key_values: a list of key/value pairs to update, as a tuple of (setting_key, new_value)
         """
         async with self._update_lock:
-            await self._execute_with_retry(
+            await self._execute_write_with_retry(
                 lambda: self.client.update_device_settings(controller_id, device_port, device_name, key_values),
                 "update advanced controller settings",
+                controller_id,
+                device_port,
+                key_values,
             )
             self.__cache_updated_values(self.data.device_settings, controller_id, device_port, key_values)
 
@@ -844,9 +935,12 @@ class ACInfinityService:
             key_values: a list of key/value pairs to update, as a tuple of (setting_key, new_value)
         """
         async with self._update_lock:
-            await self._execute_with_retry(
+            await self._execute_write_with_retry(
                 lambda: self.client.update_ai_device_control_and_settings(controller_id, device_port, key_values),
                 "update ai device controls and settings",
+                controller_id,
+                device_port,
+                key_values,
             )
             self.__cache_updated_values(self.data.device_controls, controller_id, device_port, key_values)
 

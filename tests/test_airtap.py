@@ -239,16 +239,16 @@ class TestAirtapClient:
 
     async def test_on_sends_mode_and_on_speed(self):
         params, headers = await self.__send({DeviceControlKey.AT_TYPE: AtType.ON, DeviceControlKey.ON_SPEED: 7})
-        assert params == {"atType": "2", "devId": str(AIRTAP_DEVICE_ID), "port": "0", "onSpeed": "7", "modeAndSettingIdStr": "[16,18]"}
+        assert params == {"atType": "2", "devId": str(AIRTAP_DEVICE_ID), "port": "0", "onSpead": "7", "modeAndSettingIdStr": "[16,18]"}
         assert headers["minversion"] == "3.5"
 
     async def test_on_without_speed_keeps_existing_on_speed(self):
         params, _ = await self.__send({DeviceControlKey.AT_TYPE: AtType.ON})
-        assert params["onSpeed"] == "10" and params["modeAndSettingIdStr"] == "[16,18]"
+        assert params["onSpead"] == "10" and params["modeAndSettingIdStr"] == "[16,18]"
 
     async def test_off_sends_off_speed(self):
         params, _ = await self.__send({DeviceControlKey.AT_TYPE: AtType.OFF})
-        assert params == {"atType": "1", "devId": str(AIRTAP_DEVICE_ID), "port": "0", "offSpeed": "0", "modeAndSettingIdStr": "[16,17]"}
+        assert params == {"atType": "1", "devId": str(AIRTAP_DEVICE_ID), "port": "0", "offSpead": "0", "modeAndSettingIdStr": "[16,17]"}
 
     async def test_ai_sends_only_mode(self):
         params, _ = await self.__send({DeviceControlKey.AT_TYPE: AtType.AI})
@@ -256,7 +256,7 @@ class TestAirtapClient:
 
     async def test_speed_change_keeps_current_mode(self):
         params, _ = await self.__send({DeviceControlKey.ON_SPEED: 4}, existing={**AIRTAP_DEVICE_CONTROLS, "atType": AtType.ON})
-        assert params["atType"] == "2" and params["onSpeed"] == "4" and params["modeAndSettingIdStr"] == "[16,18]"
+        assert params["atType"] == "2" and params["onSpead"] == "4" and params["modeAndSettingIdStr"] == "[16,18]"
 
     async def test_unsupported_mode_rejected(self):
         with pytest.raises(ValueError):

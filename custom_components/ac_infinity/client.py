@@ -224,7 +224,9 @@ class ACInfinityClient:
         AIRTAP fans reject the full payloads used by controllers (addDevMode answers 100001, the
         AI-controller modeAndSetting payload answers 999999).  They accept the minimal PUT the mobile
         app sends: the target mode, the speed being changed, and modeAndSettingIdStr listing the ids
-        of the fields being written (16 = atType, 17 = offSpeed, 18 = onSpeed).
+        of the fields being written (16 = atType, 17 = offSpead, 18 = onSpead).  The speed fields are
+        spelled onSpead / offSpead, as in the payloads the API returns: for an AIRTAP the cloud answers
+        "success." to onSpeed / offSpeed (the spelling in the .bruno request files) but ignores them.
 
         Args:
             controller_id: id of the fan (it is its own controller, with the fan on port 0)
@@ -255,10 +257,10 @@ class ACInfinityClient:
         }
         field_ids = [16]
         if at_type == AtType.OFF or DeviceControlKey.OFF_SPEED in key_values:
-            params["offSpeed"] = key_values.get(DeviceControlKey.OFF_SPEED, existing_values.get(DeviceControlKey.OFF_SPEED) or 0)
+            params[DeviceControlKey.OFF_SPEED] = key_values.get(DeviceControlKey.OFF_SPEED, existing_values.get(DeviceControlKey.OFF_SPEED) or 0)
             field_ids.append(17)
         if at_type == AtType.ON or DeviceControlKey.ON_SPEED in key_values:
-            params["onSpeed"] = key_values.get(DeviceControlKey.ON_SPEED, existing_values.get(DeviceControlKey.ON_SPEED) or 0)
+            params[DeviceControlKey.ON_SPEED] = key_values.get(DeviceControlKey.ON_SPEED, existing_values.get(DeviceControlKey.ON_SPEED) or 0)
             field_ids.append(18)
         params[ModeAndSettingKeys.MODE_AND_SETTING_ID_STR] = json.dumps(field_ids, separators=(",", ":"))
 

@@ -7,6 +7,7 @@ import aiohttp
 import pytest
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import UnitOfTemperature
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from pytest_mock import MockFixture
 
@@ -32,6 +33,7 @@ from custom_components.ac_infinity.core import (
     ACInfinityData,
     ACInfinityEntities,
     ACInfinityService,
+    _with_via_device_id,
 )
 from custom_components.ac_infinity.sensor import (
     ACInfinityControllerSensorEntity,
@@ -1575,3 +1577,17 @@ class TestRefreshDeviceSettings:
         assert (str(DEVICE_ID), 1) in service.data.device_controls
         assert (str(DEVICE_ID), 3) in service.data.device_controls
         assert (str(DEVICE_ID), 2) not in service.data.device_controls
+
+
+def test_with_via_device_id_returns_a_linked_copy():
+    """linking a device to its controller must not modify the shared device info"""
+    original = DeviceInfo(identifiers={(DOMAIN, "device")}, name=DEVICE_NAME)
+
+    result = _with_via_device_id(original, "controller-registry-id")
+
+    assert result == DeviceInfo(
+        identifiers={(DOMAIN, "device")},
+        name=DEVICE_NAME,
+        via_device_id="controller-registry-id",
+    )
+    assert original == DeviceInfo(identifiers={(DOMAIN, "device")}, name=DEVICE_NAME)

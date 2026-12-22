@@ -3,7 +3,7 @@ import json
 import logging
 from abc import abstractmethod, ABC
 from collections.abc import Awaitable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, is_dataclass, replace
 from datetime import timedelta
 from typing import Any, Callable
 
@@ -38,6 +38,17 @@ from .const import (
 ACINFINITY_API_ERROR = "Retry limit exceeded contacting the AC Infinity API.  The AC Infinity API can be unstable; Please try your request again later."
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _with_via_device_id(device_info: DeviceInfo, via_device_id: str) -> DeviceInfo:
+    """Returns a copy of the device info with via_device_id set.
+
+    DeviceInfo is a dataclass since Home Assistant 2026.12, where unpacking it or setting
+    a field by key is deprecated and stops working in 2027.12. It is a TypedDict before that.
+    """
+    if is_dataclass(device_info):
+        return replace(device_info, via_device_id=via_device_id)
+    return DeviceInfo(**{**device_info, "via_device_id": via_device_id})
 
 
 class ACInfinityController:
@@ -1116,8 +1127,7 @@ class ACInfinitySensorEntity(ACInfinityEntity):
         if device_info is not self._sensor.controller.device_info:
             via_device_id = self._resolve_via_device_id(self._sensor.controller.identifier)
             if via_device_id is not None:
-                device_info = DeviceInfo(**device_info)
-                device_info["via_device_id"] = via_device_id
+                device_info = _with_via_device_id(device_info, via_device_id)
         return device_info
 
     @property
@@ -1161,8 +1171,7 @@ class ACInfinityDeviceEntity(ACInfinityEntity):
         device_info = self._device.device_info
         via_device_id = self._resolve_via_device_id(self._device.controller.identifier)
         if via_device_id is not None:
-            device_info = DeviceInfo(**device_info)
-            device_info["via_device_id"] = via_device_id
+            device_info = _with_via_device_id(device_info, via_device_id)
         return device_info
 
     @property

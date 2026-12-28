@@ -18,6 +18,9 @@ API_URL_MODE_AND_SETTINGS = "/api/dev/modeAndSetting"
 API_URL_GET_DEV_SETTING = "/api/dev/getDevSetting"
 API_URL_UPDATE_ADV_SETTING = "/api/dev/updateAdvSetting"
 
+API_CODE_WRITE_REJECTED = 100001
+"""Response code the cloud has answered control and settings writes with although the controller applied the write."""
+
 
 class ACInfinityClient:
     """Encapsulates http calls to the AC Infinity API"""
@@ -280,3 +283,9 @@ class ACInfinityClientInvalidAuth(HomeAssistantError):
 
 class ACInfinityClientRequestFailed(HomeAssistantError):
     """Error to indicate a request failed"""
+
+    @property
+    def code(self) -> int | str | None:
+        """The "code" of the response body the API answered with, or None when the error carries no body"""
+        body = self.args[0] if self.args else None
+        return body.get("code") if isinstance(body, dict) else None

@@ -13,6 +13,7 @@ This is a custom component for [Home Assistant](http://home-assistant.io) that a
 - [Configuration](#configuration)
   - [General Configuration](#general-configuration)
   - [Enable / Disable Entities](#enable--disable-entities)
+- [Fan Entities](#fan-entities)
     
 # Compatibility
 
@@ -67,3 +68,11 @@ You can enable or disable these entities as needed.  The following options are a
 New controllers added to the AC Infinity app will be added with `Sensors Only` by default during the next home assistant restart.
 
 Entities disabled after initial setup will no longer be provided by this integration, but will not be automatically removed from home assistant.  They can be cleaned up manually via `https://<your-ha-instance>/config/entities`.
+
+# Fan Entities
+
+Each port that controls a fan also has a fan entity, combining the port's mode and speed. It is provided when controls are enabled for the port, unless the port's device type is set to something other than a fan.
+
+- Setting a speed switches the port to `On` mode at that speed. The controller's 0-10 power levels are shown as 0-100%.
+- Every active mode, including `On` and `Off`, is available as a preset. In automatic modes, such as `Auto` and `VPD`, the fan reports the speed it is actually running at.
+- Turning the fan off selects `Off` mode. Turning it back on resumes the mode it was in before. Timer modes are not resumed, and the previous mode is not remembered across Home Assistant restarts; `On` mode is used instead.

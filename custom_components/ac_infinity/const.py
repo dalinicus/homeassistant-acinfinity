@@ -11,6 +11,7 @@ PLATFORMS = [
     Platform.NUMBER,
     Platform.TIME,
     Platform.SWITCH,
+    Platform.FAN,
 ]
 HOST = "https://www.acinfinityserver.com"
 
